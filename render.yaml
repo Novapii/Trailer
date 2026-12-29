@@ -1,0 +1,5 @@
+services:
+  - type: web
+    name: trailer
+    runtime: static
+    staticPublishPath: .
