@@ -3,13 +3,13 @@
 Jeu de soirée sur téléphone, dans l'esprit de Hitster : une bande-annonce se lance sans son titre, et on devine si le film est sorti avant ou après ses repères.
 
 - De 2 à 8 joueurs ou équipes sur un seul téléphone, jusqu'à 12 avec chacun le sien.
-- Chaque joueur commence avec une année au hasard et 2 jetons.
+- Chaque joueur commence avec une année au hasard. L'année bien placée rapporte 1 point, l'année exacte 2, le titre 3.
 - 2 176 films, de 1931 à 2025. Les bandes-annonces viennent de YouTube : il faut une connexion internet.
 
 ## Deux façons de jouer
 
 - **Un seul téléphone** : on se le passe, chacun son tour, avec contestations.
-- **Chacun son téléphone** : un écran (télé, ordinateur, tablette) montre les bandes-annonces. Les autres scannent un code et placent le film tous en même temps. Le premier qui buzze choisit le titre parmi 4 pour gagner un jeton.
+- **Chacun son téléphone** : un écran (télé, ordinateur, tablette) montre les bandes-annonces. Les autres scannent un code et placent le film tous en même temps. Le premier qui buzze bloque la partie et écrit le titre : juste, il gagne 3 points et la manche ; faux, c'est au tour des autres.
 
 ## Mettre en ligne
 
@@ -24,6 +24,7 @@ En local : `node server.js`, puis http://localhost:3000
 - `index.html`, `jeu.js` : l'écran
 - `manette.html`, `manette.js` : le téléphone avec le buzzer
 - `commun.js`, `style.css` : partagés par les deux
+- `titres.js` : vérifie les titres écrits, avec tolérance
 - `server.js` : sert le jeu et relie l'écran aux téléphones, sans dépendance
 - `qr.js` : QR code ([qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT)
 - `films.js` : la liste des films

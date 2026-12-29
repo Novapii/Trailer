@@ -103,3 +103,6 @@ details{background:var(--creux);border-radius:10px;padding:2px 14px;margin-top:1
 .clock{height:8px;border-radius:4px;background:var(--laiton);transform-origin:0 0;animation:clock 12s linear both}@keyframes clock{to{transform:scaleX(0)}}
 .res{border-radius:10px;padding:14px;text-align:center;font-weight:700;font-size:20px;background:var(--creux)}.res.win{background:#a9d95f;color:var(--nuit)}
 @media (prefers-reduced-motion:reduce){.clock{animation:clock 12s steps(12) both!important}}
+#t p{margin:0;font-weight:700}#t input{min-height:60px;font-size:20px}#t .main{background:var(--laiton)}
+.stopped{margin:auto 0;text-align:center}.stopped h2{color:var(--laiton);font-size:28px}
+.said{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--creux);border-radius:10px;padding:6px 6px 6px 14px;margin-bottom:8px}.said button{flex:none}

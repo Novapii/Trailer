@@ -14,7 +14,7 @@ const base = [...parse(F, 'f'), ...parse(I, 'i')];
 
 // ---- état
 // s : home, play (un seul téléphone), lobby et tel (chacun son téléphone), end
-const fresh = () => ({ s: 'home', mode: 'solo', room: null, r: null, n: 0, names: ['', ''], goal: 7, tol: 0, src: 'all', big: 1, lang: 'fr', dec: DEC.map(() => 1), own: '', fix: {}, seen: [], pl: [], turn: 0, cur: null, g: null, ch: null, rev: 0, buy: 0, bonus: 0, quit: 0 });
+const fresh = () => ({ v: 3, s: 'home', mode: 'solo', room: null, r: null, n: 0, names: ['', ''], goal: 7, tol: 0, src: 'all', big: 1, lang: 'fr', dec: DEC.map(() => 1), own: '', fix: {}, seen: [], pl: [], turn: 0, cur: null, g: null, ch: null, rev: 0, bonus: 0, quit: 0 });
 let S = fresh(), FILMS = new Map();
 const rnd = () => 1972 + (Math.random() * 45 | 0);
 const index = () => { FILMS = new Map([...base, ...parseOwn(S.own)].map(x => [x.k, { ...x, y: S.fix[x.k] || x.y }])); };
@@ -30,19 +30,21 @@ const draw = () => {
   const ds = [...new Set(p.map(x => dn(x.y)))], d = ds[Math.random() * ds.length | 0]; p = p.filter(x => dn(x.y) === d);
   const k = p[Math.random() * p.length | 0].k; S.seen.push(k); return k;
 };
-const nextFilm = () => { S.g = S.ch = null; S.rev = S.buy = S.bonus = S.quit = 0; S.cur = draw(); if (!S.cur) S.s = 'end'; };
+const nextFilm = () => { S.g = S.ch = null; S.rev = S.bonus = S.quit = 0; S.cur = draw(); if (!S.cur) S.s = 'end'; };
 
 // ---- règles
+// points : 1 si l'année est bien placée, PILE si elle est exacte, TITRE si le titre est trouvé ; p.x = points en plus de ceux des films gagnés
+const PILE = 2, TITRE = 3, DELAI = 30, pts = p => Math.max(0, p.tl.length + (p.x || 0)), pt = n => n + (n > 1 ? ' points' : ' point');
 const lo = () => Math.min(1930, ...[...FILMS.values()].map(x => x.y));
 const tl = p => p.tl.map(k => FILMS.get(k)).filter(Boolean).sort((a, b) => a.y - b.y);
-// repères du joueur : année de départ + billets gagnés
+// repères du joueur : année de départ + films gagnés
 const pn = p => [...tl(p), { y: p.st, s: 1 }].sort((a, b) => a.y - b.y);
 const near = (g, y, p = S.pl[S.turn]) => g != null && (S.tol ? Math.abs(g - y) <= S.tol : g === y || !pn(p).some(c => c.y === g || (c.y > g && c.y < y) || (c.y < g && c.y > y)));
 const slot = g => pn(S.pl[S.turn]).reduce((n, c) => n + (c.y < g ? 1 : c.y === g ? .5 : 0), 0);
 const side = (g, p = S.pl[S.turn]) => place(g, pn(p).map(c => c.y));
 const same = () => S.ch && S.ch.g != null && (S.tol ? S.ch.g === S.g : slot(S.ch.g) === slot(S.g));
 const who = () => S.ch || S;
-const verdict = () => { const y = FILMS.get(S.cur).y; if (S.buy || near(S.g, y)) return S.turn; if (S.ch && near(S.ch.g, y)) return S.ch.p; return -1; };
+const verdict = () => { const y = FILMS.get(S.cur).y; if (S.bonus || near(S.g, y)) return S.turn; if (S.ch && near(S.ch.g, y)) return S.ch.p; return -1; };
 const hint = () => { const g = who().g; return g == null ? (S.tol ? 'Fais glisser le curseur, puis ajuste avec − et +.' : `Avant ou après ${S.pl[S.turn].tl.length ? 'tes repères' : S.pl[S.turn].st} ? Fais glisser le curseur.`) : S.tol ? '' : 'Tu le places ' + side(g) + '.'; };
 
 // ---- projecteur : lecteur YouTube caché derrière le rideau
@@ -111,7 +113,7 @@ const paint = () => {
   const lab = { ready: 'Lancer la bande-annonce', on: full ? 'Fermer' : 'Pause', off: P.at >= P.to ? '' : 'Reprendre', net: 'Réessayer' }[P.st];
   go.hidden = !can || !lab || buzz || (full && !on); go.textContent = lab || '';
   const info = playing && (!S.rev || P.full) && { wait: 'Je prépare la bande-annonce...', load: 'Ça commence...', touch: "Touche l'écran pour lancer", net: '', file: "Ouvre le jeu depuis son adresse en ligne : YouTube refuse la lecture d'un fichier ouvert directement.", none: "Cette bande-annonce n'est plus disponible." }[P.st];
-  const txt = buzz ? `${buzz.n} a buzzé !` : info; tap.hidden = !txt; tap.textContent = txt || ''; tap.className = buzz ? 'buzz' : '';
+  const txt = buzz ? (S.r.hand ? `Au tour de ${buzz.n}` : `${buzz.n} a buzzé !`) : info; tap.hidden = !txt; tap.textContent = txt || ''; tap.className = buzz ? 'buzz' : '';
   const a = $('after'); if (a) { const end = P.st === 'off'; a.hidden = !end || !!buzz; $('more').hidden = P.to >= P.max - 1; }
   push();
 };
@@ -129,58 +131,60 @@ const home = () => {
   return `<h3 style="margin-top:8px">Comment jouer ?</h3><div class="row">${B('mode', 'solo', 'Un seul téléphone', '', press(!tel))}${B('mode', 'tel', 'Chacun son téléphone', '', press(tel) + (NET ? '' : ' disabled'))}</div>
 ${tel ? '<p>Cet appareil montre les bandes-annonces : une télé, un ordinateur ou une tablette, c\'est l\'idéal. Les autres scannent un code et jouent tous en même temps, avec un buzzer.</p>' : `${NET === 0 ? '<p class="small">Pour jouer avec plusieurs téléphones, le jeu doit être en ligne en « Web Service ».</p>' : ''}<h3>Joueurs ou équipes</h3>${S.names.map((x, i) => `<div class="pl"><input id="n${i}" data-n="${i}" maxlength="18" autocomplete="off" aria-label="Nom du joueur ${i + 1}" placeholder="Joueur ${i + 1}" value="${esc(x)}">${S.names.length > 2 ? B('del', i, '×', '', `aria-label="Retirer le joueur ${i + 1}"`) : ''}</div>`).join('')}
 ${S.names.length < 8 ? B('add', '', 'Ajouter un joueur', 'wide') : ''}`}
-<h3>Billets à réunir pour gagner</h3><div class="row">${[5, 7, 10].map(g => B('goal', g, g, '', press(S.goal === g))).join('')}</div>
-<h3>Pour gagner le billet</h3><div class="row">${[0, 5, 3, 1].map(g => B('tol', g, g ? `À ${g} an${g > 1 ? 's' : ''} près` : 'Avant ou après', '', press(S.tol === g))).join('')}</div>
+<h3>Points à atteindre</h3><div class="row">${[5, 7, 10].map(g => B('goal', g, g, '', press(S.goal === g))).join('')}</div>
+<h3>Pour gagner avec l'année</h3><div class="row">${[0, 5, 3, 1].map(g => B('tol', g, g ? `À ${g} an${g > 1 ? 's' : ''} près` : 'Avant ou après', '', press(S.tol === g))).join('')}</div>
 <h3>Films</h3><div class="row">${[[1, 'Grands films'], [0, 'Tous les films']].map(([v, t]) => B('big', v, t, '', press(S.big === v))).join('')}</div>
 <div class="row" style="margin-top:8px">${[['all', 'Tout'], ['f', 'Français'], ['i', 'Étrangers']].map(([v, t]) => B('src', v, t, '', press(S.src === v))).join('')}</div>
 <h3>Langue des bandes-annonces</h3><div class="row">${[['fr', "Français d'abord"], ['vo', "Version originale d'abord"]].map(([v, t]) => B('lang', v, t, '', press(S.lang === v))).join('')}</div>
 <h3>Décennies</h3><div class="row">${DEC.map((d, i) => B('dec', i, d[0], '', press(S.dec[i]))).join('')}</div>
-<details><summary>Règles du jeu</summary><ul><li>Chacun commence avec 2 jetons et une année de départ tirée au hasard.</li><li>À chaque tour, le rideau s'ouvre sur 30 secondes de bande-annonce, sans le titre. Tu peux la revoir ou regarder la suite.</li><li>Tu choisis une année sur la frise. Si le film est bien avant, après ou entre tes repères comme tu l'as dit, tu gagnes le billet et il devient un nouveau repère.</li><li>Pour corser le jeu, règle la victoire à 5, 3 ou 1 an près.</li><li>L'année exacte rapporte 1 jeton en plus.</li><li>Tu donnes le titre du film avant de révéler : 1 jeton gagné, 5 au maximum.</li><li>1 jeton sert à changer de film, ou à contester : tu proposes une autre année et tu voles le billet si le joueur s'est trompé et toi non.</li><li>3 jetons achètent le billet sans deviner.</li><li>L'année retenue est celle de la première sortie du film dans le monde.</li></ul></details>
-<details><summary>Règles avec plusieurs téléphones</summary><ul><li>Tout le monde regarde la même bande-annonce et place le film sur sa propre frise, en même temps.</li><li>Bien placé, le billet est gagné. Plusieurs joueurs peuvent gagner le même.</li><li>Tu reconnais le film ? Buzze. La vidéo s'arrête et tu as 12 secondes pour choisir le bon titre parmi 4 : 1 jeton gagné. Raté, tu ne buzzes plus pour ce film.</li><li>L'année exacte rapporte 1 jeton. 3 jetons achètent le billet du tour.</li><li>Le premier au nombre de billets choisi gagne. À égalité, les jetons départagent.</li></ul></details>
+<details><summary>Règles du jeu</summary><ul><li>Chacun commence avec une année de départ tirée au hasard.</li><li>À chaque tour, le rideau s'ouvre sur 30 secondes de bande-annonce, sans le titre. Tu peux la revoir ou regarder la suite.</li><li>Tu places le film sur la frise. S'il est bien avant, après ou entre tes repères comme tu l'as dit, tu gagnes 1 point, et le film devient un nouveau repère. L'année exacte rapporte ${PILE} points.</li><li>Si tu dis le titre du film avant de révéler, tu gagnes ${TITRE} points, même si l'année est fausse.</li><li>Un autre joueur peut contester avec une autre année : il prend le point si tu t'es trompé et lui non, mais il perd 1 point s'il a tort.</li><li>Pour corser le jeu, règle la victoire à 5, 3 ou 1 an près.</li><li>L'année retenue est celle de la première sortie du film dans le monde.</li></ul></details>
+<details><summary>Règles avec plusieurs téléphones</summary><ul><li>Tout le monde regarde la même bande-annonce et place le film sur sa propre frise, en même temps.</li><li>Bien placé, tu gagnes 1 point, ou ${PILE} si l'année est exacte. Plusieurs joueurs peuvent gagner sur le même film.</li><li>Tu connais le titre ? Buzze : tout s'arrête et tu as ${DELAI} secondes pour l'écrire. S'il est juste, tu gagnes ${TITRE} points et la manche est finie, sans passer par l'année.</li><li>Raté, tu ne peux plus donner le titre de ce film. À deux, c'est à l'autre de répondre ; à plusieurs, le buzzer rouvre pour les autres.</li><li>Titre français ou original, les petites fautes sont acceptées.</li><li>Le premier au nombre de points choisi gagne.</li></ul></details>
 <details ${S.own ? 'open' : ''}><summary>Ajouter mes films</summary><p>Un par ligne : titre ; année ; lien YouTube de la bande-annonce.</p><textarea id="own" rows="4" placeholder="Titre ; 1998 ; https://youtu.be/...">${esc(S.own)}</textarea><p class="small" id="ownc">${ownc()}</p></details>
 <p class="small">Bandes-annonces lues sur YouTube. Données et affiches : TMDB. Ce jeu utilise TMDB mais n'est ni approuvé ni certifié par TMDB.</p>
 <div class="act">${B(tel ? 'create' : 'start', '', tel ? 'Ouvrir la partie' : 'Lancer la partie', 'main', n < 30 ? 'disabled' : '')}<span class="small" style="text-align:center">${n < 30 ? `${n} films : il en faut au moins 30, ajoute une décennie.` : `${n} films en jeu`}</span></div>`;
 };
-const score = () => `<div class="score">${S.pl.map((p, i) => `<span class="${i === S.turn ? 'on' : ''}"><b>${esc(p.n)}</b>${p.tl.length}/${S.goal}, ${jet(p.j)}</span>`).join('')}</div>`;
+const score = () => `<div class="score">${S.pl.map((p, i) => `<span class="${i === S.turn ? 'on' : ''}"><b>${esc(p.n)}</b>${pts(p)}/${S.goal} points</span>`).join('')}</div>`;
 const leave = () => `<div class="row" style="margin-top:12px">${S.quit ? B('quit2', '', 'Arrêter la partie') + B('quit0', '', 'Continuer', 'plain') : B('quit', '', 'Quitter la partie', 'plain small')}</div>`;
 const span = y => { if (S.tol) return [y - S.tol, y + S.tol]; const l = pn(S.pl[S.turn]).map(c => c.y); return [l.filter(c => c < y).pop() ?? lo(), l.find(c => c > y) ?? thisYear]; };
 const gap = (a, b) => { const n = Math.abs(a - b); return n + (n > 1 ? ' ans' : ' an') + " d'écart"; };
 
+// points gagnés ou perdus par le joueur i à la fin du tour (un seul téléphone)
+const earn = i => { const y = film().y, w = verdict(); return i === w ? (S.bonus ? TITRE : (i === S.turn ? S.g : S.ch.g) === y ? PILE : 1) : S.ch?.p === i ? -1 : 0; };
 const reveal = (p, x, l) => {
   const w = verdict(), n = esc(p.n);
-  const msg = S.buy ? `${n} achète le billet.` : S.g === x.y ? `Année exacte ! ${n} gagne le billet et 1 jeton.` : w === S.turn ? `${S.tol ? gap(S.g, x.y) : 'Bien placé'} : ${n} gagne le billet.` : w >= 0 ? `${S.tol ? gap(S.g, x.y) : 'Raté'}. ${esc(S.pl[w].n)} vole le billet !` : S.tol ? `${gap(S.g, x.y)} : le billet est perdu.` : `Raté, c'était ${side(x.y).split(',')[0]}. Le billet est perdu.`;
+  const lost = S.ch && w !== S.ch.p ? ` ${esc(S.pl[S.ch.p].n)} a contesté pour rien : -1 point.` : '';
+  const msg = (S.bonus ? `Titre trouvé : ${n} gagne ${TITRE} points.` : S.g === x.y ? `Année exacte ! ${n} gagne ${PILE} points.` : w === S.turn ? `${S.tol ? gap(S.g, x.y) : 'Bien placé'} : ${n} gagne 1 point.` : w >= 0 ? `${S.tol ? gap(S.g, x.y) : 'Raté'}. ${esc(S.pl[w].n)} prend ${pt(S.ch.g === x.y ? PILE : 1)} !` : S.tol ? `${gap(S.g, x.y)} : pas de point.` : `Raté, c'était ${side(x.y).split(',')[0]}. Pas de point.`) + lost;
   return score() + `<div class="rev" style="--d:${col(x.y)}">${x.im ? `<img src="https://image.tmdb.org/t/p/w342/${x.im}.jpg" alt="Affiche de ${esc(x.t)}">` : ''}<div><div class="big">${x.y}</div><h2>${esc(x.t)}</h2>${x.vo ? `<p>${esc(x.vo)}</p>` : ''}</div></div>
 <p class="msg" role="status">${msg}</p>
-${frise(pn(p), [...(S.buy || S.g == null || S.g === x.y ? [] : [[S.g, p.n + ' : ' + S.g]]), ...(w !== S.turn && S.ch && S.ch.g !== x.y ? [[S.ch.g, S.pl[S.ch.p].n + ' : ' + S.ch.g, 'k']] : []), [x.y, '', 'r']], 0, span(x.y))}
-${S.buy ? '' : B('bonus', '', 'Titre trouvé avant la réponse : +1 jeton', 'wide', press(S.bonus))}
+${frise(pn(p), [...(S.g == null || S.g === x.y ? [] : [[S.g, p.n + ' : ' + S.g]]), ...(w !== S.turn && S.ch && S.ch.g !== x.y ? [[S.ch.g, S.pl[S.ch.p].n + ' : ' + S.ch.g, 'k']] : []), [x.y, '', 'r']], 0, span(x.y))}
+${B('bonus', '', `Titre dit avant la réponse : ${TITRE} points`, 'wide', press(S.bonus))}
 <div class="row" style="margin-top:8px">${B('full', '', 'Voir la bande-annonce en entier', '', ytOK && P.list[P.i] ? '' : 'disabled')}</div>
 <details><summary>Année fausse ?</summary><p>Ta correction est gardée pour les prochaines parties.</p><div class="pl"><input id="fix" type="number" inputmode="numeric" aria-label="Année corrigée" value="${x.y}">${B('fix', '', 'OK')}</div></details>
-${l.length ? `<h3>Billets de ${n}</h3><ul class="tl">${l.map(ticket).join('')}</ul>` : ''}${leave()}
-<div class="act">${B('next', '', S.pl.some((o, i) => o.tl.length + (i === w ? 1 : 0) >= S.goal) ? 'Voir le gagnant' : 'Joueur suivant', 'main')}</div>`;
+${l.length ? `<h3>Films de ${n}</h3><ul class="tl">${l.map(ticket).join('')}</ul>` : ''}${leave()}
+<div class="act">${B('next', '', S.pl.some((o, i) => pts(o) + earn(i) >= S.goal) ? 'Voir le gagnant' : 'Joueur suivant', 'main')}</div>`;
 };
 const turn = () => {
   const p = S.pl[S.turn], x = film(), l = tl(p); if (S.rev) return reveal(p, x, l);
-  const g = who().g, cn = S.ch ? S.pl[S.ch.p].n : p.n, others = S.pl.map((o, i) => i).filter(i => i !== S.turn && S.pl[i].j > 0);
+  const g = who().g, cn = S.ch ? S.pl[S.ch.p].n : p.n, others = S.pl.map((o, i) => i).filter(i => i !== S.turn);
   return `<div class="row after" id="after" hidden>${B('again', '', 'Revoir')}${B('more', '', 'Voir la suite', '', 'id="more"')}</div>` + score() + `
 <h2 style="margin-top:16px">${S.ch ? `${esc(cn)}, une autre année ?` : `À ${esc(cn)} de jouer`}</h2>
 <div class="yr">${B('step', -1, '−', '', 'aria-label="Un an de moins"')}<div class="big year" id="big" aria-live="polite">${g ?? '????'}</div>${B('step', 1, '+', '', 'aria-label="Un an de plus"')}</div>
 ${frise(pn(p), S.ch ? [[S.g, p.n + ' : ' + S.g]] : [], 1)}
 <p id="hint">${hint()}</p>
-<p class="small">Point rouge : l'année de départ de ${esc(p.n)} (${p.st}).${l.length ? ' Points noirs : ses billets gagnés.' : ''}</p>
-${S.g != null && others.length ? `<h3>Quelqu'un conteste ? (1 jeton)</h3><div class="row">${others.map(i => B('ch', i, esc(S.pl[i].n), '', press(S.ch && S.ch.p === i))).join('')}</div>` : ''}
-<div class="row" style="margin-top:14px">${B('skip', '', 'Changer de film (1 jeton)', 'small', p.j < 1 || S.ch ? 'disabled' : '')}${B('buy', '', 'Acheter (3 jetons)', 'small', p.j < 3 || S.ch ? 'disabled' : '')}</div>
-${S.g == null ? B('broken', '', 'La vidéo ne marche pas ? Changer gratuitement', 'plain small wide') : ''}${leave()}
+<p class="small">Point rouge : l'année de départ de ${esc(p.n)} (${p.st}).${l.length ? ' Points noirs : ses films gagnés.' : ''}</p>
+${S.g != null && others.length ? `<h3>Quelqu'un conteste ? (-1 point s'il a tort)</h3><div class="row">${others.map(i => B('ch', i, esc(S.pl[i].n), '', press(S.ch && S.ch.p === i))).join('')}</div>` : ''}
+${S.g == null ? `<div style="margin-top:14px">${B('broken', '', 'Changer de film', 'small wide')}</div>` : ''}${leave()}
 <div class="act">${B('reveal', '', 'Valider et révéler', 'main', g == null || same() ? 'disabled' : '')}</div>`;
 };
 const end = () => {
-  const j = p => S.room ? p.j : 0, r = [...S.pl].sort((a, b) => b.tl.length - a.tl.length || j(b) - j(a)), w = r[0], tie = r.filter(p => p.tl.length === w.tl.length && j(p) === j(w));
-  $('card').innerHTML = tie.length > 1 ? `<h2>Égalité</h2><p>${esc(tie.map(p => p.n).join(' et '))}</p>` : `<h2>${esc(w.n)}</h2><p>gagne la partie avec ${w.tl.length} billets</p>`;
-  return `${r.map(p => `<h3>${esc(p.n)} : ${p.tl.length} ${p.tl.length > 1 ? 'billets' : 'billet'}</h3>${frise(pn(p), [])}<ul class="tl">${tl(p).map(ticket).join('')}</ul>`).join('')}
+  const r = [...S.pl].sort((a, b) => pts(b) - pts(a)), w = r[0], tie = r.filter(p => pts(p) === pts(w));
+  $('card').innerHTML = tie.length > 1 ? `<h2>Égalité</h2><p>${esc(tie.map(p => p.n).join(' et '))}</p>` : `<h2>${esc(w.n)}</h2><p>gagne la partie avec ${pt(pts(w))}</p>`;
+  return `${r.map(p => `<h3>${esc(p.n)} : ${pt(pts(p))}</h3>${frise(pn(p), [])}<ul class="tl">${tl(p).map(ticket).join('')}</ul>`).join('')}
 <div class="act">${B(S.room ? 'telstart' : 'start', '', 'Revanche', 'main')}${B('home', '', 'Changer les réglages')}</div>`;
 };
 
 // ==== chacun son téléphone : cet écran mène la partie, les téléphones répondent
-// S.room = { code, key, me } ; S.r = manche : { go, ans: {id: année ou 'buy'}, buzz, until, opts, out: [id], title: id, resume, win: {id: 1}, exact: {id: 1} }
+// S.room = { code, key, me } ; S.r = manche : { go, ans: {id: année}, buzz: id, bn, hand, vague, wrong: [{ id, v }], out: [id], title: id, resume, win: {id: 1}, exact: {id: 1} }
 let NET = null, es = null, queued = 0, buzzT = 0, endT = 0;
 const post = (a, d) => fetch('api/' + a, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
 const link = () => new URL('manette?code=' + S.room.code, location.href).href;
@@ -196,14 +200,14 @@ const listen = () => {
 };
 const close = () => { if (S.room) { post('push', { code: S.room.code, key: S.room.key, all: { phase: 'closed' }, me: {} }).catch(() => {}); es?.close(); es = null; } S.room = S.r = null; clearTimeout(buzzT); clearTimeout(endT); };
 const drop = id => { S.pl = S.pl.filter(p => p.id !== id); if (S.r?.buzz === id) unbuzz(); render(); check(); };
-const newRound = () => { clearTimeout(buzzT); clearTimeout(endT); nextFilm(); S.n++; S.r = { go: 0, ans: {}, buzz: null, out: [], title: null, win: {}, exact: {} }; };
-const telstart = () => { S.pl.forEach(p => { p.tl = []; p.j = 2; p.st = rnd(); }); S.cur = null; S.n = 0; S.s = 'tel'; P.tries = 0; newRound(); render(1); };
-const telnext = () => { if (!S.rev) return; stop(); if (S.pl.some(p => p.tl.length >= S.goal)) S.s = 'end'; else newRound(); render(1); };
+const newRound = () => { clearTimeout(buzzT); clearTimeout(endT); nextFilm(); S.n++; S.r = { go: 0, ans: {}, buzz: null, out: [], wrong: [], bn: 0, hand: 0, vague: 0, title: null, win: {}, exact: {} }; };
+const telstart = () => { S.pl.forEach(p => { p.tl = []; p.x = 0; p.st = rnd(); }); S.cur = null; S.n = 0; S.s = 'tel'; P.tries = 0; newRound(); render(1); };
+const telnext = () => { if (!S.rev) return; stop(); if (S.pl.some(p => pts(p) >= S.goal)) S.s = 'end'; else newRound(); render(1); };
 
 const heard = m => {
   if (m.t === 'hello') { S.pl.forEach(p => { p.on = m.on.includes(p.id) ? 1 : 0; }); return render(); }
   let p = S.pl.find(x => x.id === m.id);
-  if (m.t === 'join') { if (p) { p.n = m.n; p.on = 1; } else S.pl.push(p = { id: m.id, n: m.n, tl: [], j: 2, st: rnd(), on: 1 }); return render(); }
+  if (m.t === 'join') { if (p) { p.n = m.n; p.on = 1; } else S.pl.push(p = { id: m.id, n: m.n, tl: [], x: 0, st: rnd(), on: 1 }); return render(); }
   if (!p) return;
   if (m.t === 'off') { p.on = 0; if (S.r?.buzz === p.id) unbuzz(); render(); return check(); }
   if (m.t === 'bye') return drop(p.id);
@@ -212,35 +216,44 @@ const heard = m => {
   if (m.t === 'next') return telnext();
   if (S.rev) return;
   const r = S.r;
+  // un buzz bloque tout le reste
+  if (r.buzz && m.t !== 'title' && m.t !== 'pass') return;
   if (m.t === 'ans' && r.ans[p.id] == null && Number.isInteger(m.v) && m.v >= lo() && m.v <= thisYear) { r.ans[p.id] = m.v; render(); check(); }
-  else if (m.t === 'buy' && r.ans[p.id] == null && p.j >= 3) { p.j -= 3; r.ans[p.id] = 'buy'; render(); check(); }
-  else if (m.t === 'undo' && r.ans[p.id] != null) { if (r.ans[p.id] === 'buy') p.j += 3; delete r.ans[p.id]; clearTimeout(endT); render(); }
+  else if (m.t === 'undo' && r.ans[p.id] != null) { delete r.ans[p.id]; clearTimeout(endT); render(); }
   else if (m.t === 'buzz') buzz(p);
   else if (m.t === 'title' && r.buzz === p.id) title(p, m.v);
+  else if (m.t === 'pass' && r.buzz === p.id) title(p, null);
   else if (m.t === 'again' && P.st === 'off' && !r.buzz) A.again();
   else if (m.t === 'more' && P.st === 'off' && !r.buzz && P.to < P.max - 1) A.more();
 };
-// le premier buzz reçu l'emporte ; la vidéo s'arrête et le joueur choisit parmi 4 titres
+// le premier buzz reçu l'emporte et bloque la partie ; le joueur tape le titre
+const ask = (p, hand) => { const r = S.r; r.buzz = p.id; r.hand = hand; r.vague = 0; r.bn++; clearTimeout(buzzT); buzzT = setTimeout(() => title(p, null), DELAI * 1000 + 700); };
 const buzz = p => {
-  const r = S.r; if (!r.go || r.buzz || r.title || r.out.includes(p.id)) return;
-  const x = film(), near4 = w => pool().filter(f => f.t !== x.t && Math.abs(f.y - x.y) <= w && (f.o === 'f') === (x.o === 'f')), set = new Set();
-  let c = near4(6); if (c.length < 12) c = near4(15); if (c.length < 3) c = [...FILMS.values()].filter(f => f.t !== x.t);
-  while (set.size < 3) set.add(c[Math.random() * c.length | 0].t);
-  r.opts = [...set]; r.opts.splice(Math.random() * 4 | 0, 0, x.t); r.resume = P.st === 'on' || P.st === 'load'; r.buzz = p.id;
-  clearTimeout(endT); if (P.st === 'on' || P.st === 'load') { clearTimeout(late); yt.pauseVideo(); if (P.st === 'load') P.st = 'off'; }
-  beep(620, .28); clearTimeout(buzzT); buzzT = setTimeout(() => title(p, null), 12600); render();
+  const r = S.r; if (!r.go || r.buzz || r.out.includes(p.id)) return;
+  r.resume = P.st === 'on' || P.st === 'load';
+  clearTimeout(endT); if (r.resume) { clearTimeout(late); yt.pauseVideo(); if (P.st === 'load') P.st = 'off'; }
+  beep(620, .28); ask(p, 0); render();
 };
-const unbuzz = () => { const r = S.r; clearTimeout(buzzT); r.buzz = r.opts = null; if (r.resume && ytOK && P.at < P.to) play(); r.resume = 0; };
+const unbuzz = () => { const r = S.r; clearTimeout(buzzT); r.buzz = null; r.hand = 0; if (r.resume && ytOK && P.at < P.to) play(); r.resume = 0; };
 const title = (p, v) => {
-  const r = S.r; if (r?.buzz !== p.id) return;
-  if (v === film().t) { r.title = p.id; p.j = Math.min(5, p.j + 1); beep(880, .12); setTimeout(() => beep(1320, .25), 130); } else { r.out.push(p.id); beep(170, .4); }
-  unbuzz(); render(); check();
+  const r = S.r; if (r?.buzz !== p.id || S.rev) return; const ok = v == null ? 0 : Titres(v, film(), [...FILMS.values()]);
+  if (ok === 2) { r.vague++; return render(); }
+  if (ok) { r.title = p.id; beep(880, .12); setTimeout(() => beep(1320, .25), 130); return doReveal(); }
+  // la main passée par l'autre peut être refusée sans perdre son propre buzz
+  const refused = r.hand && v == null; if (!refused) { r.out.push(p.id); beep(170, .4); if (v) r.wrong.push({ id: p.id, v }); }
+  // à deux, l'erreur donne directement la main à l'autre ; à plusieurs, le buzzer rouvre pour les autres
+  const left = S.pl.filter(o => o.on && !r.out.includes(o.id)), duo = S.pl.filter(o => o.on).length === 2;
+  if (!refused && duo && left.length) ask(left[0], 1); else unbuzz();
+  render(); check();
 };
+// titre refusé à tort : on peut le compter après coup
+const grant = id => { const r = S.r, p = S.pl.find(o => o.id === id); if (!S.rev || !p || !r.wrong.some(w => w.id === id)) return; r.wrong = r.wrong.filter(w => w.id !== id); if (!r.win[id]) p.tl.push(S.cur); p.x = (p.x || 0) + TITRE - (r.exact[id] ? PILE : 1); r.win[id] = 1; r.given = [...(r.given || []), id]; render(); };
 // tout le monde a répondu : on laisse 3 secondes pour un dernier buzz
-const check = () => { clearTimeout(endT); if (S.s !== 'tel' || S.rev || S.r.buzz) return; const l = S.pl.filter(p => p.on); if (l.length && l.every(p => S.r.ans[p.id] != null)) endT = setTimeout(doReveal, S.r.title ? 900 : 3000); };
+const check = () => { clearTimeout(endT); if (S.s !== 'tel' || S.rev || S.r.buzz) return; const l = S.pl.filter(p => p.on); if (l.length && l.every(p => S.r.ans[p.id] != null)) endT = setTimeout(doReveal, 3000); };
 const doReveal = () => {
-  if (S.s !== 'tel' || S.rev) return; const r = S.r, y = film().y; clearTimeout(endT); clearTimeout(buzzT); r.buzz = r.opts = null;
-  for (const p of S.pl) { const g = r.ans[p.id]; if (g == null) continue; if (g === y) { r.exact[p.id] = 1; p.j = Math.min(5, p.j + 1); } if (g === 'buy' || near(g, y, p)) r.win[p.id] = 1; }
+  if (S.s !== 'tel' || S.rev) return; const r = S.r, y = film().y; clearTimeout(endT); clearTimeout(buzzT); r.buzz = null;
+  if (r.title) { const p = S.pl.find(o => o.id === r.title); if (p) { r.win[p.id] = 1; p.x = (p.x || 0) + TITRE - 1; } }
+  else for (const p of S.pl) { const g = r.ans[p.id]; if (g == null) continue; if (g === y) { r.exact[p.id] = 1; p.x = (p.x || 0) + PILE - 1; } if (near(g, y, p)) r.win[p.id] = 1; }
   for (const p of S.pl) if (r.win[p.id]) p.tl.push(S.cur);
   S.rev = 1; stop(); render(1);
 };
@@ -252,9 +265,9 @@ const push = () => {
   if (!S.room || queued) return; queued = 1;
   setTimeout(() => {
     queued = 0; if (!S.room) return; const r = S.r, tel = S.s === 'tel', x = tel && S.rev ? film() : null, b = r?.buzz && S.pl.find(p => p.id === r.buzz);
-    const all = { phase: S.s === 'tel' ? (S.rev ? 'reveal' : 'round') : S.s, r: S.n, goal: S.goal, tol: S.tol, lo: lo(), hi: thisYear, go: r?.go ? 1 : 0, off: P.st === 'off' ? 1 : 0, more: P.to < P.max - 1 ? 1 : 0, buzz: b ? b.n : null, title: r?.title ? S.pl.find(p => p.id === r.title)?.n || '' : null,
-      pl: S.pl.map(p => ({ n: p.n, b: p.tl.length, j: p.j, on: p.on, ok: tel && r.ans[p.id] != null ? 1 : 0, win: r?.win[p.id] ? 1 : 0 })), film: x ? { t: x.t, vo: x.vo, y: x.y, im: x.im } : null };
-    const me = {}; for (const p of S.pl) me[p.id] = { j: p.j, st: p.st, tl: tl(p).map(f => ({ y: f.y, t: f.t })), ans: tel ? r.ans[p.id] ?? null : null, out: r?.out.includes(p.id) ? 1 : 0, buzz: r?.buzz === p.id ? r.opts : null, win: r?.win[p.id] ? 1 : 0, exact: r?.exact[p.id] ? 1 : 0, title: r?.title === p.id ? 1 : 0 };
+    const all = { phase: S.s === 'tel' ? (S.rev ? 'reveal' : 'round') : S.s, r: S.n, goal: S.goal, gain: TITRE, pile: PILE, tol: S.tol, lo: lo(), hi: thisYear, go: r?.go ? 1 : 0, off: P.st === 'off' ? 1 : 0, more: P.to < P.max - 1 ? 1 : 0, buzz: b ? b.n : null, title: r?.title ? S.pl.find(p => p.id === r.title)?.n || '' : null,
+      pl: S.pl.map(p => ({ n: p.n, b: pts(p), on: p.on, ok: tel && r.ans[p.id] != null ? 1 : 0, win: r?.win[p.id] ? 1 : 0 })), film: x ? { t: x.t, vo: x.vo, y: x.y, im: x.im } : null };
+    const me = {}; for (const p of S.pl) me[p.id] = { b: pts(p), st: p.st, tl: tl(p).map(f => ({ y: f.y, t: f.t })), ans: tel ? r.ans[p.id] ?? null : null, out: r?.out.includes(p.id) ? 1 : 0, buzz: r?.buzz === p.id ? { n: r.bn, hand: r.hand, vague: r.vague, sec: DELAI } : null, win: r?.win[p.id] ? 1 : 0, exact: r?.exact[p.id] ? 1 : 0, title: r?.title === p.id || r?.given?.includes(p.id) ? 1 : 0 };
     post('push', { code: S.room.code, key: S.room.key, all, me }).catch(() => {});
   }, 40);
 };
@@ -264,8 +277,8 @@ const mine = () => {
   box.hidden = !on; if (box.dataset.src !== src) { box.dataset.src = src; box.innerHTML = on ? `<iframe src="${src}" title="Ma manette"></iframe>` : ''; }
 };
 const crew = () => `<ul class="crew">${S.pl.map(p => { const r = S.r, b = r?.buzz === p.id, a = S.s === 'tel' && r.ans[p.id] != null, win = S.rev && r.win[p.id];
-  const st = !p.on ? 'Déconnecté' : S.s === 'lobby' ? 'Prêt' : S.rev ? (win ? (r.ans[p.id] === 'buy' ? 'Acheté' : r.exact[p.id] ? `${r.ans[p.id]}, pile !` : `${r.ans[p.id]}, gagné`) : a ? `${r.ans[p.id]}, raté` : 'Pas de réponse') : b ? 'Buzz !' : a ? 'A répondu' : 'Réfléchit...';
-  return `<li class="${b ? 'bz' : win ? 'win' : a || S.s === 'lobby' && p.on ? 'ok' : ''}${p.on ? '' : ' gone'}"><b>${esc(p.n)}</b><span>${st}</span>${S.s === 'lobby' ? B('kick', p.id, '×', 'x', `aria-label="Retirer ${esc(p.n)}"`) : `<small>${p.tl.length}/${S.goal}, ${jet(p.j)}</small>`}</li>`; }).join('')}</ul>`;
+  const st = !p.on ? 'Déconnecté' : S.s === 'lobby' ? 'Prêt' : S.rev ? (r.title === p.id || r.given?.includes(p.id) ? `Titre trouvé, +${TITRE} points` : r.title ? 'Pas de point' : win ? (r.exact[p.id] ? `${r.ans[p.id]}, pile : +${PILE}` : `${r.ans[p.id]} : +1`) : a ? `${r.ans[p.id]}, raté` : 'Pas de réponse') : b ? (r.hand ? 'À son tour' : 'Buzz !') : r.buzz ? 'Bloqué' : a ? 'A répondu' : 'Réfléchit...';
+  return `<li class="${b ? 'bz' : win ? 'win' : a || S.s === 'lobby' && p.on ? 'ok' : ''}${p.on ? '' : ' gone'}"><b>${esc(p.n)}</b><span>${st}</span>${S.s === 'lobby' ? B('kick', p.id, '×', 'x', `aria-label="Retirer ${esc(p.n)}"`) : `<small>${pts(p)}/${S.goal} points</small>`}</li>`; }).join('')}</ul>`;
 const also = () => B('me', '', S.room.me ? 'Ne plus jouer sur cet appareil' : 'Jouer aussi sur cet appareil', 'plain small');
 const lobby = () => {
   const q = qrcode(0, 'M'); q.addData(link()); q.make();
@@ -275,12 +288,13 @@ ${S.pl.length ? crew() : '<p class="msg">En attente du premier joueur...</p>'}<d
 <div class="act">${B('telstart', '', 'Lancer la partie', 'main', S.pl.length ? '' : 'disabled')}</div>`;
 };
 const party = () => {
-  const r = S.r, x = film(), last = S.pl.some(p => p.tl.length >= S.goal), tb = r.title && S.pl.find(p => p.id === r.title);
+  const r = S.r, x = film(), last = S.pl.some(p => pts(p) >= S.goal), tb = r.title && S.pl.find(p => p.id === r.title);
   const foot = `<div class="row">${also()}${S.quit ? B('quit2', '', 'Arrêter la partie') + B('quit0', '', 'Continuer', 'plain') : B('quit', '', 'Quitter', 'plain small')}<span class="small code2">Code ${S.room.code}</span></div>`;
-  if (S.rev) return `<div class="rev" style="--d:${col(x.y)}">${x.im ? `<img src="https://image.tmdb.org/t/p/w342/${x.im}.jpg" alt="Affiche de ${esc(x.t)}">` : ''}<div><div class="big">${x.y}</div><h2>${esc(x.t)}</h2>${x.vo ? `<p>${esc(x.vo)}</p>` : ''}${tb ? `<p>Titre trouvé par ${esc(tb.n)}</p>` : ''}</div></div>${crew()}
+  if (S.rev) return `<div class="rev" style="--d:${col(x.y)}">${x.im ? `<img src="https://image.tmdb.org/t/p/w342/${x.im}.jpg" alt="Affiche de ${esc(x.t)}">` : ''}<div><div class="big">${x.y}</div><h2>${esc(x.t)}</h2>${x.vo ? `<p>${esc(x.vo)}</p>` : ''}${tb ? `<p>Titre trouvé par ${esc(tb.n)}</p>` : ''}</div></div>${crew()}${r.wrong.map(w => `<div class="said"><span>${esc(S.pl.find(p => p.id === w.id)?.n || '')} avait dit « ${esc(w.v)} »</span>${B('grant', w.id, 'Compter juste', 'small')}</div>`).join('')}
 <div class="row">${B('full', '', 'Voir la bande-annonce en entier', '', ytOK && P.list[P.i] ? '' : 'disabled')}${B('telnext', '', last ? 'Voir le gagnant' : 'Film suivant', 'gold')}</div>${foot}`;
+  const w = r.wrong.at(-1), miss = w ? `${esc(S.pl.find(p => p.id === w.id)?.n || '')} a dit « ${esc(w.v)} » : raté. ` : '', bz = r.buzz && S.pl.find(p => p.id === r.buzz);
   return `<div class="row after" id="after" hidden>${B('again', '', 'Revoir')}${B('more', '', 'Voir la suite', '', 'id="more"')}</div>
-<p class="msg">${tb ? `${esc(tb.n)} a trouvé le titre. Et l'année ?` : 'Place le film sur ta frise. Tu le reconnais ? Buzze !'}</p>${crew()}
+<p class="msg" role="status">${miss}${bz ? `${esc(bz.n)} cherche le titre, tout est bloqué.` : `L'année rapporte 1 point, ${PILE} si elle est exacte, le titre ${TITRE}. Tu le connais ? Buzze !`}</p>${crew()}
 <div class="row">${B('telskip', '', 'Changer de film')}${B('telreveal', '', 'Révéler maintenant')}</div>${foot}`;
 };
 
@@ -301,7 +315,7 @@ const A = {
   del(i) { S.names.splice(i, 1); render(); },
   goal: set('goal', 1), tol: set('tol', 1), big: set('big', 1), src: set('src'), lang: set('lang'),
   dec(i) { S.dec[i] = S.dec[i] ? 0 : 1; render(); },
-  start() { index(); S.pl = S.names.map((n, i) => ({ n: n.trim() || 'Joueur ' + (i + 1), tl: [], j: 2, st: rnd() })); S.cur = null; S.turn = Math.random() * S.pl.length | 0; S.s = 'play'; P.tries = 0; nextFilm(); render(1); },
+  start() { index(); S.pl = S.names.map((n, i) => ({ n: n.trim() || 'Joueur ' + (i + 1), tl: [], x: 0, st: rnd() })); S.cur = null; S.turn = Math.random() * S.pl.length | 0; S.s = 'play'; P.tries = 0; nextFilm(); render(1); },
   play() {
     if (P.st === 'net') { P.k = null; P.st = 'wait'; paint(); return ytOK ? cue() : loadAPI(); }
     if (P.st === 'on') return yt.pauseVideo();
@@ -312,17 +326,16 @@ const A = {
   full() { const v = P.list[P.i]; P.full = 1; P.st = 'load'; yt.loadVideoById({ videoId: v.id, startSeconds: 0 }); scrollTo(0, 0); paint(); late = setTimeout(() => { if (P.st === 'load') { P.st = 'touch'; paint(); } }, 3500); },
   step(v) { const w = who(); w.g = Math.max(lo(), Math.min(thisYear, (w.g ?? S.pl[S.turn].st) + +v)); render(); },
   ch(i) { i = +i; S.ch = S.ch && S.ch.p === i ? null : { p: i, g: null }; render(); },
-  skip() { S.pl[S.turn].j--; stop(); nextFilm(); render(1); },
   broken() { stop(); P.tries = 0; nextFilm(); render(1); },
-  buy() { S.pl[S.turn].j -= 3; S.buy = S.rev = 1; stop(); render(1); },
-  reveal() { if (S.ch) S.pl[S.ch.p].j--; S.rev = 1; stop(); render(1); },
+  reveal() { S.rev = 1; stop(); render(1); },
   bonus() { S.bonus = S.bonus ? 0 : 1; render(); },
   fix() { const y = +$('fix').value; if (y >= 1900 && y <= thisYear) { S.fix[S.cur] = y; index(); render(1); } },
   next() {
-    const w = verdict(), p = S.pl[S.turn]; p.j = Math.min(5, p.j + (S.bonus ? 1 : 0) + (!S.buy && S.g === film().y ? 1 : 0)); if (w >= 0) S.pl[w].tl.push(S.cur);
-    stop(); if (S.pl.some(o => o.tl.length >= S.goal)) S.s = 'end'; else { S.turn = (S.turn + 1) % S.pl.length; nextFilm(); } render(1);
+    const w = verdict(), e = S.pl.map((_, i) => earn(i));
+    S.pl.forEach((p, i) => { p.x = Math.max(-p.tl.length, (p.x || 0) + e[i] - (i === w ? 1 : 0)); if (i === w) p.tl.push(S.cur); });
+    stop(); if (S.pl.some(o => pts(o) >= S.goal)) S.s = 'end'; else { S.turn = (S.turn + 1) % S.pl.length; nextFilm(); } render(1);
   },
-  mode: set('mode'), create, telstart, telnext, telreveal() { doReveal(); }, telskip() { stop(); P.tries = 0; newRound(); render(1); }, me() { S.room.me = S.room.me ? 0 : 1; render(); },
+  mode: set('mode'), create, telstart, telnext, telreveal() { doReveal(); }, grant, telskip() { stop(); P.tries = 0; newRound(); render(1); }, me() { S.room.me = S.room.me ? 0 : 1; render(); },
   kick(id) { post('kick', { code: S.room.code, key: S.room.key, id }); drop(id); },
   quit() { S.quit = 1; render(); }, quit0() { S.quit = 0; render(); }, quit2() { close(); S.s = 'home'; S.quit = 0; render(1); }, home() { close(); S.s = 'home'; render(1); }
 };
@@ -336,7 +349,7 @@ app.addEventListener('change', e => { if (e.target.id === 'own' || e.target.id =
 app.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
 document.addEventListener('visibilitychange', () => { if (document.hidden && P.st === 'on') yt.pauseVideo(); });
 
-try { const d = JSON.parse(localStorage.getItem(KEY)); if (d?.names && d?.pl) S = { ...fresh(), ...d }; } catch (e) {}
+try { const d = JSON.parse(localStorage.getItem(KEY)); if (d?.names && d?.pl) { S = { ...fresh(), ...d }; if (d.v !== 3) { S.s = 'home'; S.pl = []; S.room = S.r = S.cur = S.ch = null; S.rev = 0; S.v = 3; } } } catch (e) {}
 index(); if (S.room) { S.pl.forEach(p => { p.on = 0; }); if (S.r) S.r.buzz = null; listen(); }
 render(1);
 fetch('api/ping').then(r => r.json()).then(d => { NET = d.ok ? 1 : 0; }).catch(() => { NET = 0; }).finally(() => { if (S.s === 'home') render(); });

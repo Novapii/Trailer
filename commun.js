@@ -2,7 +2,6 @@
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const DEC = [['Avant 1970', 0, 1969, '#f3a6bd'], ['70', 1970, 1979, '#ff9b54'], ['80', 1980, 1989, '#6fd6e0'], ['90', 1990, 1999, '#bda8ff'], ['2000', 2000, 2009, '#a9d95f'], ['2010', 2010, 2019, '#ff8d80'], ['2020', 2020, 2999, '#ffdf70']];
 const dn = y => DEC.findIndex(d => y >= d[1] && y <= d[2]), col = y => DEC[dn(y)][3];
-const jet = n => n + (n > 1 ? ' jetons' : ' jeton');
 // place d'une année parmi les repères : « avant 1990 », « entre 1990 et 2004 »...
 const place = (g, l) => { if (l.includes(g)) return `en ${g}, comme un repère`; const a = l.filter(y => y < g).pop(), b = l.find(y => y > g); return a == null ? `avant ${b}` : b == null ? `après ${a}` : `entre ${a} et ${b}`; };
 // frise de a à b : pins = repères {y, s}, marks = [année, texte, classe], slide = année du curseur (ou null), zone = [début, fin]
