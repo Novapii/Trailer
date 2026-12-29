@@ -1,4 +1,4 @@
-# Movie Quest
+# Trailer
 
 Jeu de soirée sur téléphone, dans l'esprit de Hitster : une bande-annonce se lance sans son titre, et on devine si le film est sorti avant ou après ses repères.
 

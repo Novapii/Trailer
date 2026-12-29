@@ -1,4 +1,4 @@
-// Movie Quest : sert le jeu et relie l'écran aux téléphones. Aucune dépendance.
+// Trailer : sert le jeu et relie l'écran aux téléphones. Aucune dépendance.
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const PORT = process.env.PORT || 3000, MAX_ROOMS = 500, MAX_PLAYERS = 12, IDLE = 6 * 3600e3;
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
@@ -32,7 +32,7 @@ const read = req => new Promise((ok, ko) => { let s = ''; req.on('data', c => { 
 const api = async (req, res, url) => {
   const json = (c, d) => { res.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(d)); };
   const q = url.searchParams, act = url.pathname.slice(5);
-  if (act === 'ping') return json(200, { ok: 'movie-quest' });
+  if (act === 'ping') return json(200, { ok: 'trailer' });
 
   if (req.method === 'GET' && act === 'host') {
     const code = q.get('code') || '', key = q.get('key') || ''; let r = rooms.get(code);
@@ -78,4 +78,4 @@ http.createServer((req, res) => {
   if (req.headers['if-none-match'] === f.tag) { res.writeHead(304, h); return res.end(); }
   const gz = f.gz && /gzip/.test(req.headers['accept-encoding'] || ''); if (gz) { h['Content-Encoding'] = 'gzip'; h.Vary = 'Accept-Encoding'; }
   res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : gz ? f.gz : f.raw);
-}).listen(PORT, () => console.log('Movie Quest sur le port ' + PORT));
+}).listen(PORT, () => console.log('Trailer sur le port ' + PORT));

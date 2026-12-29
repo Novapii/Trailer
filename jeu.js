@@ -1,6 +1,6 @@
 {
 // F (films français) et I (films étrangers) viennent de films.js
-const $ = id => document.getElementById(id), app = $('app'), stage = $('stage'), KEY = 'moviequest1', thisYear = new Date().getFullYear();
+const $ = id => document.getElementById(id), app = $('app'), stage = $('stage'), KEY = 'trailer1', thisYear = new Date().getFullYear();
 
 // ---- films
 const vids = s => (s || '').split(',').filter(Boolean).map(v => { const [id, d] = v.split(':'); return { id, d: +d || 120 }; });
@@ -124,7 +124,7 @@ const frise = (pins, marks, slide, zone) => friseHTML(lo(), thisYear, pins, mark
 const ownc = () => { const n = parseOwn(S.own).length, l = S.own.split('\n').filter(x => x.trim()).length; return n + (n > 1 ? ' films ajoutés' : ' film ajouté') + (l > n ? `, ${l - n} à corriger` : ''); };
 
 const home = () => {
-  const n = pool().length; $('card').innerHTML = '<h1>Movie Quest</h1><p>Regarde la bande-annonce, devine son année.</p>';
+  const n = pool().length; $('card').innerHTML = '<h1>Trailer</h1><p>Regarde la bande-annonce, devine son année.</p>';
   const tel = S.mode === 'tel' && NET;
   return `<h3 style="margin-top:8px">Comment jouer ?</h3><div class="row">${B('mode', 'solo', 'Un seul téléphone', '', press(!tel))}${B('mode', 'tel', 'Chacun son téléphone', '', press(tel) + (NET ? '' : ' disabled'))}</div>
 ${tel ? '<p>Cet appareil montre les bandes-annonces : une télé, un ordinateur ou une tablette, c\'est l\'idéal. Les autres scannent un code et jouent tous en même temps, avec un buzzer.</p>' : `${NET === 0 ? '<p class="small">Pour jouer avec plusieurs téléphones, le jeu doit être en ligne en « Web Service ».</p>' : ''}<h3>Joueurs ou équipes</h3>${S.names.map((x, i) => `<div class="pl"><input id="n${i}" data-n="${i}" maxlength="18" autocomplete="off" aria-label="Nom du joueur ${i + 1}" placeholder="Joueur ${i + 1}" value="${esc(x)}">${S.names.length > 2 ? B('del', i, '×', '', `aria-label="Retirer le joueur ${i + 1}"`) : ''}</div>`).join('')}

@@ -1,6 +1,6 @@
 {
 const pad = document.getElementById('pad'), $ = id => document.getElementById(id), qs = new URLSearchParams(location.search), embed = qs.has('embed');
-const KEY = embed ? 'moviequest-ici' : 'moviequest-manette'; if (embed) document.body.className = 'embed';
+const KEY = embed ? 'trailer-ici' : 'trailer-manette'; if (embed) document.body.className = 'embed';
 let M = {}; try { M = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
 M.id ||= Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(M)); } catch (e) {} };
@@ -35,7 +35,7 @@ const head = () => `<header><b>${esc(M.n)}</b><span>${me.tl.length}/${all.goal} 
 const tickets = () => me.tl.length ? `<h3>Mes billets</h3><ul class="tl">${me.tl.map(x => `<li class="c" style="--d:${col(x.y)}"><span class="big">${x.y}</span><span>${esc(x.t)}</span></li>`).join('')}</ul>` : '';
 
 const view = () => {
-  if (st === 'form') return ['form', `<h1 style="color:var(--laiton);font-size:40px;margin:20px 0 8px">Movie Quest</h1><p>Rejoins la partie affichée sur l'écran.</p>
+  if (st === 'form') return ['form', `<h1 style="color:var(--laiton);font-size:40px;margin:20px 0 8px">Trailer</h1><p>Rejoins la partie affichée sur l'écran.</p>
 <form id="f"><h3>Code de la partie</h3><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="4 lettres" value="${esc(M.code || '')}">
 <h3>Ton prénom</h3><input id="n" maxlength="18" autocomplete="off" placeholder="Prénom ou équipe" value="${esc(M.n || '')}">${err ? `<p class="msg" role="alert">${esc(err)}</p>` : ''}
 <div class="foot" style="padding-top:18px"><button class="main">Rejoindre</button></div></form>`];
