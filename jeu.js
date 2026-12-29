@@ -1,7 +1,6 @@
 {
 // F (films français) et I (films étrangers) viennent de films.js
 const $ = id => document.getElementById(id), app = $('app'), stage = $('stage'), KEY = 'moviequest1', thisYear = new Date().getFullYear();
-const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 
 // ---- films
 const vids = s => (s || '').split(',').filter(Boolean).map(v => { const [id, d] = v.split(':'); return { id, d: +d || 120 }; });
@@ -12,11 +11,10 @@ const parseOwn = txt => txt.split('\n').map(l => {
 }).filter(Boolean);
 const base = [...parse(F, 'f'), ...parse(I, 'i')];
 
-const DEC = [['Avant 1970', 0, 1969, '#f3a6bd'], ['70', 1970, 1979, '#ff9b54'], ['80', 1980, 1989, '#6fd6e0'], ['90', 1990, 1999, '#bda8ff'], ['2000', 2000, 2009, '#a9d95f'], ['2010', 2010, 2019, '#ff8d80'], ['2020', 2020, 2999, '#ffdf70']];
-const dn = y => DEC.findIndex(d => y >= d[1] && y <= d[2]), col = y => DEC[dn(y)][3];
 
 // ---- état
-const fresh = () => ({ s: 'home', names: ['', ''], goal: 7, tol: 0, src: 'all', big: 1, lang: 'fr', dec: DEC.map(() => 1), own: '', fix: {}, seen: [], pl: [], turn: 0, cur: null, g: null, ch: null, rev: 0, buy: 0, bonus: 0, quit: 0 });
+// s : home, play (un seul téléphone), lobby et tel (chacun son téléphone), end
+const fresh = () => ({ s: 'home', mode: 'solo', room: null, r: null, n: 0, names: ['', ''], goal: 7, tol: 0, src: 'all', big: 1, lang: 'fr', dec: DEC.map(() => 1), own: '', fix: {}, seen: [], pl: [], turn: 0, cur: null, g: null, ch: null, rev: 0, buy: 0, bonus: 0, quit: 0 });
 let S = fresh(), FILMS = new Map();
 const rnd = () => 1972 + (Math.random() * 45 | 0);
 const index = () => { FILMS = new Map([...base, ...parseOwn(S.own)].map(x => [x.k, { ...x, y: S.fix[x.k] || x.y }])); };
@@ -39,9 +37,9 @@ const lo = () => Math.min(1930, ...[...FILMS.values()].map(x => x.y));
 const tl = p => p.tl.map(k => FILMS.get(k)).filter(Boolean).sort((a, b) => a.y - b.y);
 // repères du joueur : année de départ + billets gagnés
 const pn = p => [...tl(p), { y: p.st, s: 1 }].sort((a, b) => a.y - b.y);
-const near = (g, y) => g != null && (S.tol ? Math.abs(g - y) <= S.tol : g === y || !pn(S.pl[S.turn]).some(c => c.y === g || (c.y > g && c.y < y) || (c.y < g && c.y > y)));
+const near = (g, y, p = S.pl[S.turn]) => g != null && (S.tol ? Math.abs(g - y) <= S.tol : g === y || !pn(p).some(c => c.y === g || (c.y > g && c.y < y) || (c.y < g && c.y > y)));
 const slot = g => pn(S.pl[S.turn]).reduce((n, c) => n + (c.y < g ? 1 : c.y === g ? .5 : 0), 0);
-const side = g => { const l = pn(S.pl[S.turn]).map(c => c.y); if (l.includes(g)) return `en ${g}, comme un repère`; const a = l.filter(y => y < g).pop(), b = l.find(y => y > g); return a == null ? `avant ${b}` : b == null ? `après ${a}` : `entre ${a} et ${b}`; };
+const side = (g, p = S.pl[S.turn]) => place(g, pn(p).map(c => c.y));
 const same = () => S.ch && S.ch.g != null && (S.tol ? S.ch.g === S.g : slot(S.ch.g) === slot(S.g));
 const who = () => S.ch || S;
 const verdict = () => { const y = FILMS.get(S.cur).y; if (S.buy || near(S.g, y)) return S.turn; if (S.ch && near(S.ch.g, y)) return S.ch.p; return -1; };
@@ -51,7 +49,7 @@ const hint = () => { const g = who().g; return g == null ? (S.tol ? 'Fais glisse
 // st : wait (chargement), ready, load (lancement), touch (toucher l'écran), on, off, net, file, none
 const CLIP = 30, MORE = 20;
 let P = { st: 'wait', k: null, list: [], i: 0, from: 0, to: 0, tries: 0, full: 0 }, yt = null, ytOK = false, timer = 0, late = 0;
-const film = () => FILMS.get(S.cur);
+const film = () => FILMS.get(S.cur), inPlay = () => S.s === 'play' || S.s === 'tel';
 const loadAPI = () => {
   if (location.protocol === 'file:') { P.st = 'file'; return paint(); }
   if (window.YT?.Player) return makePlayer();
@@ -66,9 +64,9 @@ const makePlayer = () => {
 };
 // prépare la bande-annonce du film en cours ; on évite le tout début (logos) et la fin (titre et date de sortie)
 const cue = () => {
-  if (S.s !== 'play' || !S.cur || S.rev) return;
+  if (!inPlay() || !S.cur || S.rev) return;
   if (P.k === S.cur) return;
-  const x = film(); P = { st: 'wait', k: S.cur, list: S.lang === 'fr' ? [...x.fr, ...x.en] : [...x.en, ...x.fr], i: 0, from: 0, to: 0, tries: P.tries, full: 0 };
+  const x = film(); P = { st: 'wait', k: S.cur, list: S.lang === 'fr' ? [...x.fr, ...x.en] : [...x.en, ...x.fr], i: 0, from: 0, to: 0, tries: P.tries, full: 0, auto: S.s === 'tel' && S.n > 1 ? 1 : 0 };
   if (!ytOK) return yt ? paint() : loadAPI();
   arm();
 };
@@ -76,9 +74,10 @@ const arm = () => {
   const v = P.list[P.i]; if (!v) return missing();
   P.from = v.d > 75 ? 9 : 4; P.max = Math.max(P.from + 20, v.d * .74); P.to = Math.min(P.from + CLIP, P.max); P.at = P.from;
   yt.cueVideoById({ videoId: v.id, startSeconds: P.from }); P.st = 'ready'; paint();
+  if (P.auto) { P.auto = 0; setTimeout(() => { if (P.st === 'ready' && S.s === 'tel' && !S.r?.buzz) play(); }, 700); }
 };
 const missing = () => {
-  if (S.g == null && !S.rev && P.tries < 6) { P.tries++; nextFilm(); return render(1); }
+  if (S.g == null && !S.rev && P.tries < 6) { P.tries++; S.s === 'tel' ? newRound() : nextFilm(); return render(1); }
   P.st = 'none'; paint();
 };
 const onError = c => {
@@ -88,7 +87,7 @@ const onError = c => {
   if (P.st === 'ready' && (was === 'load' || was === 'touch')) play();
 };
 const onState = s => {
-  if (s === 1) { clearTimeout(late); P.tries = 0; if (S.s !== 'play') return yt.pauseVideo(); P.st = 'on'; clearInterval(timer); timer = setInterval(tick, 200); try { yt.unloadModule('captions'); } catch (e) {} paint(); }
+  if (s === 1) { clearTimeout(late); P.tries = 0; if (!inPlay() || S.r?.buzz) return yt.pauseVideo(); P.st = 'on'; if (S.r && !S.r.go) S.r.go = 1; clearInterval(timer); timer = setInterval(tick, 200); try { yt.unloadModule('captions'); } catch (e) {} paint(); }
   else if ((s === 2 || s === 0) && P.st === 'on') { clearInterval(timer); P.st = 'off'; if (s === 2) P.at = yt.getCurrentTime(); paint(); }
 };
 const tick = () => {
@@ -104,35 +103,32 @@ const play = () => {
 const stop = () => { clearInterval(timer); clearTimeout(late); if (ytOK) yt.pauseVideo(); if (P.st === 'on' || P.st === 'load' || P.st === 'touch') P.st = 'off'; };
 
 const paint = () => {
-  const playing = S.s === 'play', on = playing && P.st === 'on', card = $('card'), go = $('go'), tap = $('tap'), full = playing && P.full;
+  const playing = inPlay(), buzz = S.r?.buzz && S.pl.find(p => p.id === S.r.buzz), on = playing && P.st === 'on', card = $('card'), go = $('go'), tap = $('tap'), full = playing && P.full;
   card.hidden = playing; $('film').className = full ? 'full' : '';
   stage.className = !playing ? 'open' : on ? 'play' : 'shut'; if (playing && P.st === 'touch') stage.classList.add('touch');
   $('shield').hidden = !!full; $('bar').style.visibility = on && !full ? '' : 'hidden';
   const can = playing && !(S.rev && !full && P.st !== 'on');
   const lab = { ready: 'Lancer la bande-annonce', on: full ? 'Fermer' : 'Pause', off: P.at >= P.to ? '' : 'Reprendre', net: 'Réessayer' }[P.st];
-  go.hidden = !can || !lab || (full && !on); go.textContent = lab || '';
+  go.hidden = !can || !lab || buzz || (full && !on); go.textContent = lab || '';
   const info = playing && (!S.rev || P.full) && { wait: 'Je prépare la bande-annonce...', load: 'Ça commence...', touch: "Touche l'écran pour lancer", net: '', file: "Ouvre le jeu depuis son adresse en ligne : YouTube refuse la lecture d'un fichier ouvert directement.", none: "Cette bande-annonce n'est plus disponible." }[P.st];
-  tap.hidden = !info; tap.textContent = info || '';
-  const a = $('after'); if (a) { const end = P.st === 'off'; a.hidden = !end; $('more').hidden = P.to >= P.max - 1; }
+  const txt = buzz ? `${buzz.n} a buzzé !` : info; tap.hidden = !txt; tap.textContent = txt || ''; tap.className = buzz ? 'buzz' : '';
+  const a = $('after'); if (a) { const end = P.st === 'off'; a.hidden = !end || !!buzz; $('more').hidden = P.to >= P.max - 1; }
+  push();
 };
 
 // ---- affichage
 const B = (a, v, t, c = '', x = '') => `<button type="button" data-a="${a}" data-v="${v}" class="${c}" ${x}>${t}</button>`;
 const press = b => `aria-pressed="${!!b}"`;
-const jet = n => n + (n > 1 ? ' jetons' : ' jeton');
 const ticket = x => `<li class="c" style="--d:${col(x.y)}"><span class="big">${x.y}</span><span>${esc(x.t)}</span></li>`;
-const frise = (pins, marks, slide, zone) => {
-  const a = lo(), b = thisYear, Q = y => Math.max(0, Math.min(100, (y - a) / (b - a) * 100)); let d = '', t = '', last = -99;
-  for (let y = Math.floor(a / 10) * 10; y <= b; y += 10) { const p = Q(y), q = Q(y + 10); d += `<i style="left:${p}%;width:${q - p}%;background:${col(Math.max(y, a))}"></i>`; if (y >= a && y % 20 === 0) t += `<small style="left:${p}%">${y}</small>`; }
-  const bar = m => `<span class="mk ${m[2] || ''}" style="left:${Q(m[0])}%;--tx:${-Q(m[0])}%"><em>${esc(m[1])}</em></span>`;
-  return `<div class="fr"><div class="ax">${d}${t}${zone ? `<span class="zone" style="left:${Q(zone[0])}%;width:${Q(zone[1]) - Q(zone[0])}%"></span>` : ''}${pins.map(x => { const q = Q(x.y), show = !marks.length && q - last > 11; if (show) last = q; return `<span class="pin${x.s ? ' st' : ''}" style="left:${q}%"></span>${show ? `<b class="py" style="left:${q}%">${x.y}</b>` : ''}`; }).join('')}${marks.map(bar).join('')}</div>${slide ? `<input type="range" id="yr" min="${a}" max="${b}" value="${who().g ?? S.pl[S.turn].st}" aria-label="Année de sortie">` : ''}</div>`;
-};
+const frise = (pins, marks, slide, zone) => friseHTML(lo(), thisYear, pins, marks, slide ? who().g ?? S.pl[S.turn].st : null, zone);
 const ownc = () => { const n = parseOwn(S.own).length, l = S.own.split('\n').filter(x => x.trim()).length; return n + (n > 1 ? ' films ajoutés' : ' film ajouté') + (l > n ? `, ${l - n} à corriger` : ''); };
 
 const home = () => {
   const n = pool().length; $('card').innerHTML = '<h1>Movie Quest</h1><p>Regarde la bande-annonce, devine son année.</p>';
-  return `<h3 style="margin-top:8px">Joueurs ou équipes</h3>${S.names.map((x, i) => `<div class="pl"><input id="n${i}" data-n="${i}" maxlength="18" autocomplete="off" aria-label="Nom du joueur ${i + 1}" placeholder="Joueur ${i + 1}" value="${esc(x)}">${S.names.length > 2 ? B('del', i, '×', '', `aria-label="Retirer le joueur ${i + 1}"`) : ''}</div>`).join('')}
-${S.names.length < 8 ? B('add', '', 'Ajouter un joueur', 'wide') : ''}
+  const tel = S.mode === 'tel' && NET;
+  return `<h3 style="margin-top:8px">Comment jouer ?</h3><div class="row">${B('mode', 'solo', 'Un seul téléphone', '', press(!tel))}${B('mode', 'tel', 'Chacun son téléphone', '', press(tel) + (NET ? '' : ' disabled'))}</div>
+${tel ? '<p>Cet appareil montre les bandes-annonces : une télé, un ordinateur ou une tablette, c\'est l\'idéal. Les autres scannent un code et jouent tous en même temps, avec un buzzer.</p>' : `${NET === 0 ? '<p class="small">Pour jouer avec plusieurs téléphones, le jeu doit être en ligne en « Web Service ».</p>' : ''}<h3>Joueurs ou équipes</h3>${S.names.map((x, i) => `<div class="pl"><input id="n${i}" data-n="${i}" maxlength="18" autocomplete="off" aria-label="Nom du joueur ${i + 1}" placeholder="Joueur ${i + 1}" value="${esc(x)}">${S.names.length > 2 ? B('del', i, '×', '', `aria-label="Retirer le joueur ${i + 1}"`) : ''}</div>`).join('')}
+${S.names.length < 8 ? B('add', '', 'Ajouter un joueur', 'wide') : ''}`}
 <h3>Billets à réunir pour gagner</h3><div class="row">${[5, 7, 10].map(g => B('goal', g, g, '', press(S.goal === g))).join('')}</div>
 <h3>Pour gagner le billet</h3><div class="row">${[0, 5, 3, 1].map(g => B('tol', g, g ? `À ${g} an${g > 1 ? 's' : ''} près` : 'Avant ou après', '', press(S.tol === g))).join('')}</div>
 <h3>Films</h3><div class="row">${[[1, 'Grands films'], [0, 'Tous les films']].map(([v, t]) => B('big', v, t, '', press(S.big === v))).join('')}</div>
@@ -140,9 +136,10 @@ ${S.names.length < 8 ? B('add', '', 'Ajouter un joueur', 'wide') : ''}
 <h3>Langue des bandes-annonces</h3><div class="row">${[['fr', "Français d'abord"], ['vo', "Version originale d'abord"]].map(([v, t]) => B('lang', v, t, '', press(S.lang === v))).join('')}</div>
 <h3>Décennies</h3><div class="row">${DEC.map((d, i) => B('dec', i, d[0], '', press(S.dec[i]))).join('')}</div>
 <details><summary>Règles du jeu</summary><ul><li>Chacun commence avec 2 jetons et une année de départ tirée au hasard.</li><li>À chaque tour, le rideau s'ouvre sur 30 secondes de bande-annonce, sans le titre. Tu peux la revoir ou regarder la suite.</li><li>Tu choisis une année sur la frise. Si le film est bien avant, après ou entre tes repères comme tu l'as dit, tu gagnes le billet et il devient un nouveau repère.</li><li>Pour corser le jeu, règle la victoire à 5, 3 ou 1 an près.</li><li>L'année exacte rapporte 1 jeton en plus.</li><li>Tu donnes le titre du film avant de révéler : 1 jeton gagné, 5 au maximum.</li><li>1 jeton sert à changer de film, ou à contester : tu proposes une autre année et tu voles le billet si le joueur s'est trompé et toi non.</li><li>3 jetons achètent le billet sans deviner.</li><li>L'année retenue est celle de la première sortie du film dans le monde.</li></ul></details>
+<details><summary>Règles avec plusieurs téléphones</summary><ul><li>Tout le monde regarde la même bande-annonce et place le film sur sa propre frise, en même temps.</li><li>Bien placé, le billet est gagné. Plusieurs joueurs peuvent gagner le même.</li><li>Tu reconnais le film ? Buzze. La vidéo s'arrête et tu as 12 secondes pour choisir le bon titre parmi 4 : 1 jeton gagné. Raté, tu ne buzzes plus pour ce film.</li><li>L'année exacte rapporte 1 jeton. 3 jetons achètent le billet du tour.</li><li>Le premier au nombre de billets choisi gagne. À égalité, les jetons départagent.</li></ul></details>
 <details ${S.own ? 'open' : ''}><summary>Ajouter mes films</summary><p>Un par ligne : titre ; année ; lien YouTube de la bande-annonce.</p><textarea id="own" rows="4" placeholder="Titre ; 1998 ; https://youtu.be/...">${esc(S.own)}</textarea><p class="small" id="ownc">${ownc()}</p></details>
 <p class="small">Bandes-annonces lues sur YouTube. Données et affiches : TMDB. Ce jeu utilise TMDB mais n'est ni approuvé ni certifié par TMDB.</p>
-<div class="act">${B('start', '', 'Lancer la partie', 'main', n < 30 ? 'disabled' : '')}<span class="small" style="text-align:center">${n < 30 ? `${n} films : il en faut au moins 30, ajoute une décennie.` : `${n} films en jeu`}</span></div>`;
+<div class="act">${B(tel ? 'create' : 'start', '', tel ? 'Ouvrir la partie' : 'Lancer la partie', 'main', n < 30 ? 'disabled' : '')}<span class="small" style="text-align:center">${n < 30 ? `${n} films : il en faut au moins 30, ajoute une décennie.` : `${n} films en jeu`}</span></div>`;
 };
 const score = () => `<div class="score">${S.pl.map((p, i) => `<span class="${i === S.turn ? 'on' : ''}"><b>${esc(p.n)}</b>${p.tl.length}/${S.goal}, ${jet(p.j)}</span>`).join('')}</div>`;
 const leave = () => `<div class="row" style="margin-top:12px">${S.quit ? B('quit2', '', 'Arrêter la partie') + B('quit0', '', 'Continuer', 'plain') : B('quit', '', 'Quitter la partie', 'plain small')}</div>`;
@@ -176,16 +173,124 @@ ${S.g == null ? B('broken', '', 'La vidéo ne marche pas ? Changer gratuitement'
 <div class="act">${B('reveal', '', 'Valider et révéler', 'main', g == null || same() ? 'disabled' : '')}</div>`;
 };
 const end = () => {
-  const r = [...S.pl].sort((a, b) => b.tl.length - a.tl.length), w = r[0], tie = r.filter(p => p.tl.length === w.tl.length);
+  const j = p => S.room ? p.j : 0, r = [...S.pl].sort((a, b) => b.tl.length - a.tl.length || j(b) - j(a)), w = r[0], tie = r.filter(p => p.tl.length === w.tl.length && j(p) === j(w));
   $('card').innerHTML = tie.length > 1 ? `<h2>Égalité</h2><p>${esc(tie.map(p => p.n).join(' et '))}</p>` : `<h2>${esc(w.n)}</h2><p>gagne la partie avec ${w.tl.length} billets</p>`;
   return `${r.map(p => `<h3>${esc(p.n)} : ${p.tl.length} ${p.tl.length > 1 ? 'billets' : 'billet'}</h3>${frise(pn(p), [])}<ul class="tl">${tl(p).map(ticket).join('')}</ul>`).join('')}
-<div class="act">${B('start', '', 'Revanche', 'main')}${B('home', '', 'Changer les réglages')}</div>`;
+<div class="act">${B(S.room ? 'telstart' : 'start', '', 'Revanche', 'main')}${B('home', '', 'Changer les réglages')}</div>`;
 };
+
+// ==== chacun son téléphone : cet écran mène la partie, les téléphones répondent
+// S.room = { code, key, me } ; S.r = manche : { go, ans: {id: année ou 'buy'}, buzz, until, opts, out: [id], title: id, resume, win: {id: 1}, exact: {id: 1} }
+let NET = null, es = null, queued = 0, buzzT = 0, endT = 0;
+const post = (a, d) => fetch('api/' + a, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+const link = () => new URL('manette?code=' + S.room.code, location.href).href;
+const create = async () => {
+  try { const r = await post('new', {}); if (!r.ok) throw 0; S.room = { ...await r.json(), me: 0 }; } catch (e) { NET = 0; return render(); }
+  index(); S.pl = []; S.r = null; S.cur = null; S.n = 0; S.s = 'lobby'; listen(); render(1);
+};
+const listen = () => {
+  es?.close(); es = new EventSource(`api/host?code=${S.room.code}&key=${encodeURIComponent(S.room.key)}`);
+  es.onmessage = e => heard(JSON.parse(e.data));
+  // connexion refusée : le navigateur n'insiste pas tout seul
+  es.onerror = () => { if (es?.readyState === 2 && S.room) setTimeout(() => S.room && es?.readyState === 2 && listen(), 4000); };
+};
+const close = () => { if (S.room) { post('push', { code: S.room.code, key: S.room.key, all: { phase: 'closed' }, me: {} }).catch(() => {}); es?.close(); es = null; } S.room = S.r = null; clearTimeout(buzzT); clearTimeout(endT); };
+const drop = id => { S.pl = S.pl.filter(p => p.id !== id); if (S.r?.buzz === id) unbuzz(); render(); check(); };
+const newRound = () => { clearTimeout(buzzT); clearTimeout(endT); nextFilm(); S.n++; S.r = { go: 0, ans: {}, buzz: null, out: [], title: null, win: {}, exact: {} }; };
+const telstart = () => { S.pl.forEach(p => { p.tl = []; p.j = 2; p.st = rnd(); }); S.cur = null; S.n = 0; S.s = 'tel'; P.tries = 0; newRound(); render(1); };
+const telnext = () => { if (!S.rev) return; stop(); if (S.pl.some(p => p.tl.length >= S.goal)) S.s = 'end'; else newRound(); render(1); };
+
+const heard = m => {
+  if (m.t === 'hello') { S.pl.forEach(p => { p.on = m.on.includes(p.id) ? 1 : 0; }); return render(); }
+  let p = S.pl.find(x => x.id === m.id);
+  if (m.t === 'join') { if (p) { p.n = m.n; p.on = 1; } else S.pl.push(p = { id: m.id, n: m.n, tl: [], j: 2, st: rnd(), on: 1 }); return render(); }
+  if (!p) return;
+  if (m.t === 'off') { p.on = 0; if (S.r?.buzz === p.id) unbuzz(); render(); return check(); }
+  if (m.t === 'bye') return drop(p.id);
+  if (m.t === 'start') { if (S.s === 'lobby' || S.s === 'end') telstart(); return; }
+  if (S.s !== 'tel' || m.r !== S.n) return;
+  if (m.t === 'next') return telnext();
+  if (S.rev) return;
+  const r = S.r;
+  if (m.t === 'ans' && r.ans[p.id] == null && Number.isInteger(m.v) && m.v >= lo() && m.v <= thisYear) { r.ans[p.id] = m.v; render(); check(); }
+  else if (m.t === 'buy' && r.ans[p.id] == null && p.j >= 3) { p.j -= 3; r.ans[p.id] = 'buy'; render(); check(); }
+  else if (m.t === 'undo' && r.ans[p.id] != null) { if (r.ans[p.id] === 'buy') p.j += 3; delete r.ans[p.id]; clearTimeout(endT); render(); }
+  else if (m.t === 'buzz') buzz(p);
+  else if (m.t === 'title' && r.buzz === p.id) title(p, m.v);
+  else if (m.t === 'again' && P.st === 'off' && !r.buzz) A.again();
+  else if (m.t === 'more' && P.st === 'off' && !r.buzz && P.to < P.max - 1) A.more();
+};
+// le premier buzz reçu l'emporte ; la vidéo s'arrête et le joueur choisit parmi 4 titres
+const buzz = p => {
+  const r = S.r; if (!r.go || r.buzz || r.title || r.out.includes(p.id)) return;
+  const x = film(), near4 = w => pool().filter(f => f.t !== x.t && Math.abs(f.y - x.y) <= w && (f.o === 'f') === (x.o === 'f')), set = new Set();
+  let c = near4(6); if (c.length < 12) c = near4(15); if (c.length < 3) c = [...FILMS.values()].filter(f => f.t !== x.t);
+  while (set.size < 3) set.add(c[Math.random() * c.length | 0].t);
+  r.opts = [...set]; r.opts.splice(Math.random() * 4 | 0, 0, x.t); r.resume = P.st === 'on' || P.st === 'load'; r.buzz = p.id;
+  clearTimeout(endT); if (P.st === 'on' || P.st === 'load') { clearTimeout(late); yt.pauseVideo(); if (P.st === 'load') P.st = 'off'; }
+  beep(620, .28); clearTimeout(buzzT); buzzT = setTimeout(() => title(p, null), 12600); render();
+};
+const unbuzz = () => { const r = S.r; clearTimeout(buzzT); r.buzz = r.opts = null; if (r.resume && ytOK && P.at < P.to) play(); r.resume = 0; };
+const title = (p, v) => {
+  const r = S.r; if (r?.buzz !== p.id) return;
+  if (v === film().t) { r.title = p.id; p.j = Math.min(5, p.j + 1); beep(880, .12); setTimeout(() => beep(1320, .25), 130); } else { r.out.push(p.id); beep(170, .4); }
+  unbuzz(); render(); check();
+};
+// tout le monde a répondu : on laisse 3 secondes pour un dernier buzz
+const check = () => { clearTimeout(endT); if (S.s !== 'tel' || S.rev || S.r.buzz) return; const l = S.pl.filter(p => p.on); if (l.length && l.every(p => S.r.ans[p.id] != null)) endT = setTimeout(doReveal, S.r.title ? 900 : 3000); };
+const doReveal = () => {
+  if (S.s !== 'tel' || S.rev) return; const r = S.r, y = film().y; clearTimeout(endT); clearTimeout(buzzT); r.buzz = r.opts = null;
+  for (const p of S.pl) { const g = r.ans[p.id]; if (g == null) continue; if (g === y) { r.exact[p.id] = 1; p.j = Math.min(5, p.j + 1); } if (g === 'buy' || near(g, y, p)) r.win[p.id] = 1; }
+  for (const p of S.pl) if (r.win[p.id]) p.tl.push(S.cur);
+  S.rev = 1; stop(); render(1);
+};
+let ac = null; document.addEventListener('pointerdown', () => { try { ac ??= new AudioContext(); ac.resume(); } catch (e) {} });
+const beep = (f, d) => { if (!ac) return; try { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.12, ac.currentTime); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + d); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime + d); } catch (e) {} };
+
+// ce que chaque téléphone doit savoir ; le film n'y figure qu'une fois révélé
+const push = () => {
+  if (!S.room || queued) return; queued = 1;
+  setTimeout(() => {
+    queued = 0; if (!S.room) return; const r = S.r, tel = S.s === 'tel', x = tel && S.rev ? film() : null, b = r?.buzz && S.pl.find(p => p.id === r.buzz);
+    const all = { phase: S.s === 'tel' ? (S.rev ? 'reveal' : 'round') : S.s, r: S.n, goal: S.goal, tol: S.tol, lo: lo(), hi: thisYear, go: r?.go ? 1 : 0, off: P.st === 'off' ? 1 : 0, more: P.to < P.max - 1 ? 1 : 0, buzz: b ? b.n : null, title: r?.title ? S.pl.find(p => p.id === r.title)?.n || '' : null,
+      pl: S.pl.map(p => ({ n: p.n, b: p.tl.length, j: p.j, on: p.on, ok: tel && r.ans[p.id] != null ? 1 : 0, win: r?.win[p.id] ? 1 : 0 })), film: x ? { t: x.t, vo: x.vo, y: x.y, im: x.im } : null };
+    const me = {}; for (const p of S.pl) me[p.id] = { j: p.j, st: p.st, tl: tl(p).map(f => ({ y: f.y, t: f.t })), ans: tel ? r.ans[p.id] ?? null : null, out: r?.out.includes(p.id) ? 1 : 0, buzz: r?.buzz === p.id ? r.opts : null, win: r?.win[p.id] ? 1 : 0, exact: r?.exact[p.id] ? 1 : 0, title: r?.title === p.id ? 1 : 0 };
+    post('push', { code: S.room.code, key: S.room.key, all, me }).catch(() => {});
+  }, 40);
+};
+// manette affichée sous l'écran, pour jouer aussi sur cet appareil ; gardée hors du reste pour ne pas se recharger
+const mine = () => {
+  const box = $('mine'), on = S.room?.me && S.s !== 'home', src = on ? 'manette?embed=1&code=' + S.room.code : '';
+  box.hidden = !on; if (box.dataset.src !== src) { box.dataset.src = src; box.innerHTML = on ? `<iframe src="${src}" title="Ma manette"></iframe>` : ''; }
+};
+const crew = () => `<ul class="crew">${S.pl.map(p => { const r = S.r, b = r?.buzz === p.id, a = S.s === 'tel' && r.ans[p.id] != null, win = S.rev && r.win[p.id];
+  const st = !p.on ? 'Déconnecté' : S.s === 'lobby' ? 'Prêt' : S.rev ? (win ? (r.ans[p.id] === 'buy' ? 'Acheté' : r.exact[p.id] ? `${r.ans[p.id]}, pile !` : `${r.ans[p.id]}, gagné`) : a ? `${r.ans[p.id]}, raté` : 'Pas de réponse') : b ? 'Buzz !' : a ? 'A répondu' : 'Réfléchit...';
+  return `<li class="${b ? 'bz' : win ? 'win' : a || S.s === 'lobby' && p.on ? 'ok' : ''}${p.on ? '' : ' gone'}"><b>${esc(p.n)}</b><span>${st}</span>${S.s === 'lobby' ? B('kick', p.id, '×', 'x', `aria-label="Retirer ${esc(p.n)}"`) : `<small>${p.tl.length}/${S.goal}, ${jet(p.j)}</small>`}</li>`; }).join('')}</ul>`;
+const also = () => B('me', '', S.room.me ? 'Ne plus jouer sur cet appareil' : 'Jouer aussi sur cet appareil', 'plain small');
+const lobby = () => {
+  const q = qrcode(0, 'M'); q.addData(link()); q.make();
+  $('card').innerHTML = `<p style="margin:0">Code de la partie</p><h1 class="code">${S.room.code}</h1>`;
+  return `<div class="join"><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 8, scalable: true })}</div><div><h2>Scanne pour jouer</h2><p>Ou ouvre <b>${esc(new URL('manette', location.href).href.replace(/^https?:\/\//, ''))}</b> et tape le code <b>${S.room.code}</b>.</p></div></div>
+${S.pl.length ? crew() : '<p class="msg">En attente du premier joueur...</p>'}<div class="row">${also()}${B('quit2', '', 'Annuler', 'plain small')}</div>
+<div class="act">${B('telstart', '', 'Lancer la partie', 'main', S.pl.length ? '' : 'disabled')}</div>`;
+};
+const party = () => {
+  const r = S.r, x = film(), last = S.pl.some(p => p.tl.length >= S.goal), tb = r.title && S.pl.find(p => p.id === r.title);
+  const foot = `<div class="row">${also()}${S.quit ? B('quit2', '', 'Arrêter la partie') + B('quit0', '', 'Continuer', 'plain') : B('quit', '', 'Quitter', 'plain small')}<span class="small code2">Code ${S.room.code}</span></div>`;
+  if (S.rev) return `<div class="rev" style="--d:${col(x.y)}">${x.im ? `<img src="https://image.tmdb.org/t/p/w342/${x.im}.jpg" alt="Affiche de ${esc(x.t)}">` : ''}<div><div class="big">${x.y}</div><h2>${esc(x.t)}</h2>${x.vo ? `<p>${esc(x.vo)}</p>` : ''}${tb ? `<p>Titre trouvé par ${esc(tb.n)}</p>` : ''}</div></div>${crew()}
+<div class="row">${B('full', '', 'Voir la bande-annonce en entier', '', ytOK && P.list[P.i] ? '' : 'disabled')}${B('telnext', '', last ? 'Voir le gagnant' : 'Film suivant', 'gold')}</div>${foot}`;
+  return `<div class="row after" id="after" hidden>${B('again', '', 'Revoir')}${B('more', '', 'Voir la suite', '', 'id="more"')}</div>
+<p class="msg">${tb ? `${esc(tb.n)} a trouvé le titre. Et l'année ?` : 'Place le film sur ta frise. Tu le reconnais ? Buzze !'}</p>${crew()}
+<div class="row">${B('telskip', '', 'Changer de film')}${B('telreveal', '', 'Révéler maintenant')}</div>${foot}`;
+};
+
 const render = top => {
   const f = document.activeElement, a = f?.dataset?.a, v = f?.dataset?.v, open = [...app.querySelectorAll('details')].map(d => d.open), y = scrollY;
   if (S.s === 'play' && !film()) nextFilm();
-  if (S.s !== 'play') { stop(); P.k = null; }
-  app.innerHTML = S.s === 'home' ? home() : S.s === 'play' ? turn() : end();
+  if (S.s === 'tel' && !film()) newRound();
+  if (!inPlay()) { stop(); P.k = null; }
+  document.body.className = S.s === 'tel' || S.s === 'lobby' || S.room && S.s === 'end' ? 'tel' : ''; mine();
+  app.innerHTML = S.s === 'home' ? home() : S.s === 'play' ? turn() : S.s === 'lobby' ? lobby() : S.s === 'tel' ? party() : end();
   if (!top) { app.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; }); scrollTo(0, y); if (a) app.querySelector(`[data-a="${a}"][data-v="${v}"]`)?.focus({ preventScroll: true }); } else scrollTo(0, 0);
   save(); paint(); cue();
 };
@@ -217,7 +322,9 @@ const A = {
     const w = verdict(), p = S.pl[S.turn]; p.j = Math.min(5, p.j + (S.bonus ? 1 : 0) + (!S.buy && S.g === film().y ? 1 : 0)); if (w >= 0) S.pl[w].tl.push(S.cur);
     stop(); if (S.pl.some(o => o.tl.length >= S.goal)) S.s = 'end'; else { S.turn = (S.turn + 1) % S.pl.length; nextFilm(); } render(1);
   },
-  quit() { S.quit = 1; render(); }, quit0() { S.quit = 0; render(); }, quit2() { S.s = 'home'; S.quit = 0; render(1); }, home() { S.s = 'home'; render(1); }
+  mode: set('mode'), create, telstart, telnext, telreveal() { doReveal(); }, telskip() { stop(); P.tries = 0; newRound(); render(1); }, me() { S.room.me = S.room.me ? 0 : 1; render(); },
+  kick(id) { post('kick', { code: S.room.code, key: S.room.key, id }); drop(id); },
+  quit() { S.quit = 1; render(); }, quit0() { S.quit = 0; render(); }, quit2() { close(); S.s = 'home'; S.quit = 0; render(1); }, home() { close(); S.s = 'home'; render(1); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a](b.dataset.v); });
 app.addEventListener('input', e => {
@@ -230,5 +337,7 @@ app.addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.re
 document.addEventListener('visibilitychange', () => { if (document.hidden && P.st === 'on') yt.pauseVideo(); });
 
 try { const d = JSON.parse(localStorage.getItem(KEY)); if (d?.names && d?.pl) S = { ...fresh(), ...d }; } catch (e) {}
-index(); render(1);
+index(); if (S.room) { S.pl.forEach(p => { p.on = 0; }); if (S.r) S.r.buzz = null; listen(); }
+render(1);
+fetch('api/ping').then(r => r.json()).then(d => { NET = d.ok ? 1 : 0; }).catch(() => { NET = 0; }).finally(() => { if (S.s === 'home') render(); });
 }

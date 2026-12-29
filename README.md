@@ -2,19 +2,30 @@
 
 Jeu de soirée sur téléphone, dans l'esprit de Hitster : une bande-annonce se lance sans son titre, et on devine si le film est sorti avant ou après ses repères.
 
-- De 2 à 8 joueurs ou équipes sur un seul téléphone.
+- De 2 à 8 joueurs ou équipes sur un seul téléphone, jusqu'à 12 avec chacun le sien.
 - Chaque joueur commence avec une année au hasard et 2 jetons.
 - 2 176 films, de 1931 à 2025. Les bandes-annonces viennent de YouTube : il faut une connexion internet.
 
+## Deux façons de jouer
+
+- **Un seul téléphone** : on se le passe, chacun son tour, avec contestations.
+- **Chacun son téléphone** : un écran (télé, ordinateur, tablette) montre les bandes-annonces. Les autres scannent un code et placent le film tous en même temps. Le premier qui buzze choisit le titre parmi 4 pour gagner un jeton.
+
 ## Mettre en ligne
 
-Site statique, rien à compiler. Le jeu doit être ouvert depuis une adresse en ligne : YouTube refuse la lecture depuis un fichier ouvert directement.
+- **Render** : New > Web Service, choisir ce dépôt, Build Command `npm install`, Start Command `node server.js`.
 
-- **Render** : New > Static Site, choisir ce dépôt, Build Command vide, Publish Directory `.`
+En Static Site, seul le mode à un téléphone marche. Le jeu doit être ouvert depuis une adresse en ligne : YouTube refuse la lecture depuis un fichier ouvert directement.
+
+En local : `node server.js`, puis http://localhost:3000
 
 ## Fichiers
 
-- `index.html`, `style.css`, `jeu.js` : le jeu
+- `index.html`, `jeu.js` : l'écran
+- `manette.html`, `manette.js` : le téléphone avec le buzzer
+- `commun.js`, `style.css` : partagés par les deux
+- `server.js` : sert le jeu et relie l'écran aux téléphones, sans dépendance
+- `qr.js` : QR code ([qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT)
 - `films.js` : la liste des films
 - `bungee.woff2`, `instrument-sans.woff2` : polices (licence OFL)
 - `manifest.webmanifest`, `icon-*.png` : installation sur l'écran d'accueil
